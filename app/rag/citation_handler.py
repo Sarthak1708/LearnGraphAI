@@ -1,36 +1,60 @@
 import re
 
 
+CITATION_PATTERN = re.compile(
+    r"\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]"
+)
+
+
+def extract_citation_ids(answer: str) -> list[str]:
+
+    matches = CITATION_PATTERN.findall(answer)
+
+    citation_ids = []
+
+    for match in matches:
+
+        references = match.split(",")
+
+        for reference in references:
+
+            source_id = reference.strip()
+
+            if source_id not in citation_ids:
+
+                citation_ids.append(source_id)
+
+    return citation_ids
+
+
 def validate_citations(
     answer: str,
     sources: list[dict]
 ) -> dict:
 
-    valid_source_ids = {
-        source["source_id"]
+    cited_ids = extract_citation_ids(answer)
+
+    source_map = {
+        source["source_id"]: source
         for source in sources
     }
-
-    cited_ids = re.findall(
-        r"\[(S\d+)\]",
-        answer
-    )
-
-    cited_ids = list(dict.fromkeys(cited_ids))
 
     invalid_ids = [
         source_id
         for source_id in cited_ids
-        if source_id not in valid_source_ids
+        if source_id not in source_map
     ]
 
     cited_sources = [
-        source
-        for source in sources
-        if source["source_id"] in cited_ids
+        source_map[source_id]
+        for source_id in cited_ids
+        if source_id in source_map
     ]
 
-    is_valid = bool(cited_ids) and not invalid_ids
+    is_valid = (
+        bool(cited_ids)
+        and not invalid_ids
+    )
 
     return {
         "is_valid": is_valid,

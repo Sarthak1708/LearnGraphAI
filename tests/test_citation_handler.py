@@ -86,4 +86,108 @@ def test_grouped_citation_format(sources):
         sources
     )
 
+    assert result["is_valid"] is True
+
+from app.rag.citation_handler import (
+    extract_citation_ids
+)
+
+
+def test_multisource_grouped_citations():
+
+    sources = [
+        {"source_id": "S1"},
+        {"source_id": "S2"},
+        {"source_id": "S3"}
+    ]
+
+    result = validate_citations(
+        "Explanation [S1, S2, S3].",
+        sources
+    )
+
+    assert result["is_valid"] is True
+
+    assert result["cited_ids"] == [
+        "S1", "S2", "S3"
+    ]
+
+
+def test_mixed_citation_formats():
+
+    answer = "First [S1]. Second [S2, S3]."
+
+    assert extract_citation_ids(answer) == [
+        "S1", "S2", "S3"
+    ]
+
+
+def test_duplicate_grouped_citations():
+
+    answer = "Explanation [S1, S2, S1][S2]."
+
+    assert extract_citation_ids(answer) == [
+        "S1", "S2"
+    ]
+
+
+def test_grouped_invalid_source():
+
+    sources = [
+        {"source_id": "S1"}
+    ]
+
+    result = validate_citations(
+        "Explanation [S1, S99].",
+        sources
+    )
+
     assert result["is_valid"] is False
+
+    assert result["invalid_ids"] == ["S99"]
+
+
+def test_citation_whitespace():
+
+    answer = "Explanation [ S1 , S2 ]."
+
+    assert extract_citation_ids(answer) == [
+        "S1", "S2"
+    ]
+
+
+def test_unclosed_citation():
+
+    assert extract_citation_ids(
+        "Explanation [S1, S2"
+    ) == []
+
+
+def test_citation_order_preserved():
+
+    answer = "Explanation [S3, S1][S2]."
+
+    assert extract_citation_ids(answer) == [
+        "S3", "S1", "S2"
+    ]
+
+
+def test_cited_source_metadata_preserved():
+
+    sources = [
+        {
+            "source_id": "S1",
+            "source_type": "video",
+            "location": "01:00 - 02:00",
+            "document_id": "doc-1"
+        }
+    ]
+
+    result = validate_citations(
+        "Explanation [S1].",
+        sources
+    )
+
+    assert result["is_valid"] is True
+
+    assert result["cited_sources"] == sources
