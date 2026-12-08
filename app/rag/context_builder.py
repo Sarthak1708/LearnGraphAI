@@ -1,3 +1,4 @@
+
 from app.utils.source_formatter import (
     format_source_location,
     build_source_link
@@ -9,15 +10,14 @@ def build_context(
 ) -> tuple[str, list[dict]]:
 
     context_blocks = []
-
     sources = []
 
-    for index, result in enumerate(
+    for index, chunk in enumerate(
         retrieved_chunks,
         start=1
     ):
 
-        metadata = result["metadata"]
+        metadata = dict(chunk["metadata"])
 
         source_id = f"S{index}"
 
@@ -31,22 +31,12 @@ def build_context(
             "pdf"
         )
 
-        # Preserve backward compatibility
-        # with older PDF metadata
-        metadata = {
-            **metadata,
-            "source_type": source_type
-        }
+        metadata["source_type"] = source_type
 
-        location = format_source_location(
-            metadata
-        )
+        location = format_source_location(metadata)
 
-        source_link = build_source_link(
-            metadata
-        )
+        source_url = build_source_link(metadata)
 
-        # Construct context for the LLM
         lines = [
             f"[{source_id}]",
             f"Source: {source_name}",
@@ -54,55 +44,62 @@ def build_context(
             f"Location: {location}"
         ]
 
-        if source_link:
-
+        if source_url:
             lines.append(
-                f"Source URL: {source_link}"
+                f"Source URL: {source_url}"
             )
 
         lines.extend([
             "Content:",
-            result["text"]
+            chunk["text"]
         ])
 
-        context_block = "\n".join(lines)
+        context_blocks.append(
+            "\n".join(lines)
+        )
 
-        context_blocks.append(context_block)
-
-        # Construct structured citation metadata
-        source_record = {
+        sources.append({
             "source_id": source_id,
             "source": source_name,
             "source_type": source_type,
             "location": location,
-            "page_number": metadata.get(
-                "page_number"
-            ),
-            "slide_number": metadata.get(
-                "slide_number"
-            ),
-            "start_time": metadata.get(
-                "start_time"
-            ),
-            "end_time": metadata.get(
-                "end_time"
-            ),
-            "source_url": source_link,
-            "chunk_id": metadata.get(
-                "chunk_id"
-            ),
-            "document_id": metadata.get(
-                "document_id"
-            ),
-            "similarity_score": result.get(
+
+            "page_number": metadata.get("page_number"),
+            "slide_number": metadata.get("slide_number"),
+
+            "start_time": metadata.get("start_time"),
+            "end_time": metadata.get("end_time"),
+
+            "source_url": source_url,
+
+            "chunk_id": metadata.get("chunk_id"),
+            "document_id": metadata.get("document_id"),
+
+            "similarity_score": chunk.get(
                 "similarity_score"
+            ),
+
+            "keyword_score": chunk.get(
+                "keyword_score"
+            ),
+
+            "rrf_score": chunk.get(
+                "rrf_score"
+            ),
+
+            "reranker_score": chunk.get(
+                "reranker_score"
+            ),
+
+            "original_rank": chunk.get(
+                "original_rank"
+            ),
+
+            "reranked_rank": chunk.get(
+                "reranked_rank"
             )
-        }
+        })
 
-        sources.append(source_record)
-
-    context = "\n\n---\n\n".join(
-        context_blocks
-    )
+    context = "\n\n---\n\n".join(context_blocks)
 
     return context, sources

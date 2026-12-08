@@ -1,57 +1,87 @@
+
 from time import perf_counter
 
-from app.retrieval.vector_search import (
-    database_vector_search
-)
+from app.retrieval.vector_search import database_vector_search
 
-from app.llm.llm_model import get_llm
-from app.llm.prompts import RAG_PROMPT
+from app.retrieval.retrieval_manager import (
+    retrieve_documents,
+    SUPPORTED_MODES
+)
 
 from app.rag.context_builder import build_context
 from app.rag.citation_handler import validate_citations
 
-
-ABSTENTION_MESSAGE = (
-    "I could not find sufficient information "
-    "in the uploaded study materials "
-    "to answer this question reliably."
-)
+from app.llm.llm_model import get_llm
+from app.llm.prompts import RAG_PROMPT
 
 
 def generate_rag_answer(
     question: str,
     workspace_id: str,
     top_k: int = 5,
-    debug: bool = False
+    debug: bool = False,
+    retrieval_mode: str = "dense"
 ) -> dict:
+
+    # -----------------------------------------
+    # 1. Validate inputs
+    # -----------------------------------------
 
     question = question.strip()
 
     if not question:
         raise ValueError("Question cannot be empty.")
 
+    if not 1 <= top_k <= 100:
+        raise ValueError(
+            "top_k must be between 1 and 100."
+        )
+
+    if retrieval_mode not in SUPPORTED_MODES:
+        raise ValueError(
+            f"Unsupported retrieval mode: {retrieval_mode}"
+        )
+
     total_start = perf_counter()
 
-    # STEP 1: Retrieve relevant chunks
+    # -----------------------------------------
+    # 2. Retrieve relevant chunks
+    # -----------------------------------------
 
     retrieval_start = perf_counter()
 
-    results = database_vector_search(
-        query=question,
-        workspace_id=workspace_id,
-        top_k=top_k
-    )
+    if retrieval_mode == "dense":
+
+        retrieved_chunks = database_vector_search(
+            query=question,
+            workspace_id=workspace_id,
+            top_k=top_k
+        )
+
+    else:
+
+        retrieved_chunks = retrieve_documents(
+            query=question,
+            workspace_id=workspace_id,
+            top_k=top_k,
+            mode=retrieval_mode
+        )
 
     retrieval_time = perf_counter() - retrieval_start
 
-    # STEP 2: Initialize the response
+    # -----------------------------------------
+    # 3. Initialize response
+    # -----------------------------------------
 
     response = {
-        "question": question,
-        "answer": ABSTENTION_MESSAGE,
+        "answer": (
+            "I could not find sufficient information "
+            "in the provided sources to answer this question."
+        ),
         "status": "insufficient_context",
+        "retrieval_mode": retrieval_mode,
         "sources": [],
-        "retrieved_chunks": len(results),
+        "retrieved_chunks": len(retrieved_chunks),
         "retrieval_time": retrieval_time,
         "generation_time": 0.0,
         "total_time": 0.0,
@@ -60,9 +90,9 @@ def generate_rag_answer(
         "total_tokens": 0
     }
 
-    # STEP 3: Handle empty retrieval
+    # Return early if no chunks were retrieved
 
-    if not results:
+    if not retrieved_chunks:
 
         response["total_time"] = (
             perf_counter() - total_start
@@ -70,17 +100,21 @@ def generate_rag_answer(
 
         return response
 
-    # STEP 4: Construct the context
+    # -----------------------------------------
+    # 4. Build context and source references
+    # -----------------------------------------
 
-    context, sources = build_context(results)
+    context, sources = build_context(
+        retrieved_chunks
+    )
 
-    # STEP 5: Create the LangChain pipeline
+    # -----------------------------------------
+    # 5. Generate answer using LLM
+    # -----------------------------------------
 
     llm = get_llm()
 
     chain = RAG_PROMPT | llm
-
-    # STEP 6: Generate the answer
 
     generation_start = perf_counter()
 
@@ -95,16 +129,35 @@ def generate_rag_answer(
 
     answer = str(llm_response.content).strip()
 
-    usage = llm_response.usage_metadata or {}
+    response["generation_time"] = generation_time
 
-    response.update({
-        "generation_time": generation_time,
-        "input_tokens": usage.get("input_tokens"),
-        "output_tokens": usage.get("output_tokens"),
-        "total_tokens": usage.get("total_tokens")
-    })
+    # -----------------------------------------
+    # 6. Track token consumption
+    # -----------------------------------------
 
-    # STEP 7: Handle model abstention
+    usage = getattr(
+        llm_response,
+        "usage_metadata",
+        None
+    ) or {}
+
+    response["input_tokens"] = (
+        usage.get("input_tokens", 0)
+    )
+
+    response["output_tokens"] = (
+        usage.get("output_tokens", 0)
+    )
+
+    response["total_tokens"] = usage.get(
+        "total_tokens",
+        response["input_tokens"]
+        + response["output_tokens"]
+    )
+
+    # -----------------------------------------
+    # 7. Handle insufficient context
+    # -----------------------------------------
 
     if not answer or answer == "INSUFFICIENT_CONTEXT":
 
@@ -114,66 +167,76 @@ def generate_rag_answer(
 
         return response
 
-    # STEP 8: Validate citation references
+    # -----------------------------------------
+    # 8. Validate citations
+    # -----------------------------------------
 
-    validation = validate_citations(
+    citation_result = validate_citations(
         answer,
         sources
     )
 
-    # Temporary citation debugging
-
-    if debug and not validation["is_valid"]:
-
-        print("\n" + "=" * 60)
-        print("CITATION DEBUG INFORMATION")
-        print("=" * 60)
-
-        print("\nRaw LLM answer:")
-        print(answer)
-
-        print("\nAvailable source IDs:")
-        print([
-            source["source_id"]
-            for source in sources
-        ])
-
-        print("\nExtracted citation IDs:")
-        print(validation["cited_ids"])
-
-        print("\nInvalid citation IDs:")
-        print(validation["invalid_ids"])
-
-        print("\nFinish reason:")
-        print(
-            llm_response.response_metadata.get(
-                "finish_reason",
-                "Unknown"
-            )
-        )
-
-        print("=" * 60)
-
-    if not validation["is_valid"]:
+    if not citation_result["is_valid"]:
 
         response["status"] = "invalid_citations"
 
         response["answer"] = (
-            "The generated answer could not be "
-            "verified against the retrieved "
-            "source references."
+            "The generated answer could not be verified "
+            "against the retrieved source references."
         )
 
-    else:
+        if debug:
 
-        response["status"] = "success"
-        response["answer"] = answer
+            print("\n" + "=" * 60)
+            print("CITATION VALIDATION FAILED")
+            print("=" * 60)
 
-        response["sources"] = (
-            validation["cited_sources"]
+            print("\nRaw LLM answer:")
+            print(answer)
+
+            print(
+                "\nCited IDs:",
+                citation_result.get("cited_ids", [])
+            )
+
+            print(
+                "Invalid IDs:",
+                citation_result.get("invalid_ids", [])
+            )
+
+            print(
+                "Available source IDs:",
+                [
+                    source["source_id"]
+                    for source in sources
+                ]
+            )
+
+            print(
+                "Finish reason:",
+                llm_response.response_metadata.get(
+                    "finish_reason",
+                    "Unknown"
+                )
+            )
+
+        response["total_time"] = (
+            perf_counter() - total_start
         )
 
-    # STEP 9: Record total execution time
+        return response
+
+    # -----------------------------------------
+    # 9. Return successful response
+    # -----------------------------------------
+
+    response["answer"] = answer
+
+    response["status"] = "success"
+
+    response["sources"] = (
+        citation_result["cited_sources"]
+    )
 
     response["total_time"] = (
         perf_counter() - total_start

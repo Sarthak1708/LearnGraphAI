@@ -193,3 +193,55 @@ def test_performance_metadata(
     assert result["generation_time"] >= 0
 
     assert result["total_time"] >= 0
+
+
+from unittest.mock import patch
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["hybrid", "advanced"]
+)
+def test_rag_retrieval_mode_routing(mode):
+
+    from app.rag.rag_pipeline import generate_rag_answer
+
+    with patch(
+        "app.rag.rag_pipeline.retrieve_documents"
+    ) as mock_retrieve:
+
+        mock_retrieve.return_value = []
+
+        response = generate_rag_answer(
+            question="What is PCA?",
+            workspace_id="workspace-1",
+            retrieval_mode=mode
+        )
+
+        mock_retrieve.assert_called_once_with(
+            query="What is PCA?",
+            workspace_id="workspace-1",
+            top_k=5,
+            mode=mode
+        )
+
+        assert response["retrieval_mode"] == mode
+
+        assert response["status"] == (
+            "insufficient_context"
+        )
+
+
+def test_rag_invalid_retrieval_mode():
+
+    from app.rag.rag_pipeline import generate_rag_answer
+
+    with pytest.raises(ValueError):
+
+        generate_rag_answer(
+            question="What is PCA?",
+            workspace_id="workspace-1",
+            retrieval_mode="unknown"
+        )

@@ -68,3 +68,73 @@ def test_empty_context():
     assert context == ""
 
     assert sources == []
+
+
+def test_keyword_only_chunk():
+
+    from app.rag.context_builder import build_context
+
+    chunks = [{
+        "text": "Gradient descent minimizes loss.",
+        "metadata": {
+            "source": "lecture.pdf",
+            "source_type": "pdf",
+            "page_number": 5,
+            "chunk_id": "chunk-1"
+        },
+        "similarity_score": None,
+        "keyword_score": 0.3,
+        "rrf_score": 0.016
+    }]
+
+    context, sources = build_context(chunks)
+
+    assert "[S1]" in context
+    assert sources[0]["similarity_score"] is None
+    assert sources[0]["keyword_score"] == 0.3
+
+
+def test_reranking_scores_preserved():
+
+    from app.rag.context_builder import build_context
+
+    chunks = [{
+        "text": "Gradient descent minimizes loss.",
+        "metadata": {
+            "source": "lecture.pdf",
+            "source_type": "pdf",
+            "page_number": 5
+        },
+        "similarity_score": 0.8,
+        "keyword_score": 0.3,
+        "rrf_score": 0.032,
+        "reranker_score": 8.5,
+        "original_rank": 3,
+        "reranked_rank": 1
+    }]
+
+    context, sources = build_context(chunks)
+
+    assert sources[0]["reranker_score"] == 8.5
+    assert sources[0]["original_rank"] == 3
+    assert sources[0]["reranked_rank"] == 1
+
+
+def test_scores_not_in_llm_context():
+
+    from app.rag.context_builder import build_context
+
+    chunks = [{
+        "text": "PCA reduces dimensionality.",
+        "metadata": {
+            "source": "lecture.pdf",
+            "source_type": "pdf",
+            "page_number": 10
+        },
+        "reranker_score": 9.123456
+    }]
+
+    context, sources = build_context(chunks)
+
+    assert "9.123456" not in context
+    assert sources[0]["reranker_score"] == 9.123456
