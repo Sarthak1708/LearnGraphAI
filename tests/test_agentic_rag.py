@@ -238,18 +238,146 @@ def test_generation_failure_end_to_end(services):
     )
 
 
-@pytest.mark.parametrize(
-    "intent",
-    ["notes", "quiz"]
-)
-def test_future_intents(services, intent):
 
-    services["intent"].return_value = intent
+def test_quiz_end_to_end(services):
 
-    result = run_graph()
+    services["intent"].return_value = "quiz"
 
-    assert result["status"] == (
-        "ready_for_generation"
-    )
+    with patch(
+        "app.agents.nodes.generation_node.generate_quiz"
+    ) as generate:
 
-    services["chain"].invoke.assert_not_called()
+        generate.return_value = {
+            "status": "success",
+
+            "quiz": {
+                "status": "success",
+
+                "title": "PCA Quiz",
+
+                "questions": [
+                    {
+                        "question": "What is PCA used for?",
+
+                        "options": [
+                            "Classification",
+                            "Dimensionality reduction",
+                            "Data augmentation",
+                            "Hyperparameter tuning"
+                        ],
+
+                        "correct_answer": 1,
+
+                        "explanation": (
+                            "PCA reduces dimensionality."
+                        ),
+
+                        "source_ids": ["S1"]
+                    }
+                ]
+            },
+
+            "sources": [
+                {
+                    "source_id": "S1",
+                    "source": "ml.pdf"
+                }
+            ],
+
+            "input_tokens": 100,
+
+            "output_tokens": 80,
+
+            "total_tokens": 180
+        }
+
+        result = run_graph()
+
+        assert result["status"] == "success"
+
+        assert result["intent"] == "quiz"
+
+        assert result["quiz"] is not None
+
+        assert result["quiz"]["title"] == "PCA Quiz"
+
+        assert result["total_tokens"] == 180
+
+        assert result["execution_trace"] == [
+            "classify_intent",
+            "retrieve",
+            "assess_relevance",
+            "generate_quiz",
+            "validate_quiz"
+        ]
+
+        generate.assert_called_once()
+
+        services["chain"].invoke.assert_not_called()
+
+def test_quiz_end_to_end(services):
+
+    services["intent"].return_value = "quiz"
+
+    with patch(
+        "app.agents.nodes.generation_node.generate_quiz"
+    ) as generate:
+
+        generate.return_value = {
+            "status": "success",
+
+            "quiz": {
+                "status": "success",
+
+                "title": "PCA Quiz",
+
+                "questions": [
+                    {
+                        "question": "What is PCA used for?",
+
+                        "options": [
+                            "Classification",
+                            "Dimensionality reduction",
+                            "Data augmentation",
+                            "Hyperparameter tuning"
+                        ],
+
+                        "correct_answer": 1,
+
+                        "explanation": (
+                            "PCA reduces dimensionality."
+                        ),
+
+                        "source_ids": ["S1"]
+                    }
+                ]
+            },
+
+            "sources": [],
+
+            "input_tokens": 100,
+
+            "output_tokens": 80,
+
+            "total_tokens": 180
+        }
+
+        result = run_graph()
+
+        assert result["status"] == "success"
+
+        assert result["intent"] == "quiz"
+
+        assert result["quiz"] is not None
+
+        assert result["execution_trace"] == [
+            "classify_intent",
+            "retrieve",
+            "assess_relevance",
+            "generate_quiz",
+            "validate_quiz"
+        ]
+
+        generate.assert_called_once()
+
+        services["chain"].invoke.assert_not_called()

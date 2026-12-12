@@ -220,28 +220,6 @@ def test_generation_error(mocked_chain):
     )
 
 
-@pytest.mark.parametrize(
-    "intent",
-    ["notes", "quiz"]
-)
-def test_future_generation_placeholder(
-    mocked_chain,
-    intent
-):
-
-    state = sample_state()
-
-    state["intent"] = intent
-
-    result = generation_node(state)
-
-    assert result["status"] == (
-        "ready_for_generation"
-    )
-
-    mocked_chain.invoke.assert_not_called()
-
-
 def test_preserve_execution_trace(mocked_chain):
 
     state = sample_state()
