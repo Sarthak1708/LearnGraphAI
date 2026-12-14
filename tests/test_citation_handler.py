@@ -191,3 +191,119 @@ def test_cited_source_metadata_preserved():
     assert result["is_valid"] is True
 
     assert result["cited_sources"] == sources
+
+from app.rag.citation_handler import normalize_citations
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("【S1】", "[S1]"),
+        ("［S1］", "[S1]"),
+        ("【S1, S2】", "[S1, S2]"),
+        ("［S1, S2］", "[S1, S2]"),
+        ("[S1; S2]", "[S1, S2]"),
+        ("【S1; S2】", "[S1, S2]"),
+        ("[ S1 , S2 ]", "[S1, S2]"),
+        ("[S1]", "[S1]"),
+    ]
+)
+def test_normalize_citation_formats(raw, expected):
+
+    assert normalize_citations(raw) == expected
+
+
+def test_normalized_citation_validation(sources):
+
+    result = validate_citations(
+        "PCA reduces dimensions 【S1】.",
+        sources
+    )
+
+    assert result["is_valid"] is True
+    assert result["cited_ids"] == ["S1"]
+
+
+def test_normalized_grouped_citations(sources):
+
+    result = validate_citations(
+        "Explanation ［S1; S2］.",
+        sources
+    )
+
+    assert result["is_valid"] is True
+    assert result["cited_ids"] == ["S1", "S2"]
+
+
+def test_normalized_invalid_citation(sources):
+
+    result = validate_citations(
+        "Explanation 【S99】.",
+        sources
+    )
+
+    assert result["is_valid"] is False
+    assert result["invalid_ids"] == ["S99"]
+
+
+def test_mixed_valid_and_invalid_citations(sources):
+
+    result = validate_citations(
+        "Explanation [S1] and 【S99】.",
+        sources
+    )
+
+    assert result["is_valid"] is False
+    assert result["invalid_ids"] == ["S99"]
+
+
+def test_normalized_duplicate_citations():
+
+    answer = "Explanation [S1]【S1】［S2］."
+
+    assert extract_citation_ids(answer) == [
+        "S1", "S2"
+    ]
+
+
+def test_normalization_preserves_regular_text():
+
+    answer = "PCA uses matrices [1, 2] and 【important】."
+
+    assert normalize_citations(answer) == answer
+
+
+def test_normalization_preserves_unclosed_citation():
+
+    answer = "Explanation 【S1"
+
+    assert normalize_citations(answer) == answer
+
+
+def test_normalization_is_idempotent():
+
+    answer = "Explanation 【S1; S2】."
+
+    normalized = normalize_citations(answer)
+
+    assert normalize_citations(normalized) == normalized
+
+
+def test_normalized_missing_citations(sources):
+
+    result = validate_citations(
+        "PCA reduces dimensionality.",
+        sources
+    )
+
+    assert result["is_valid"] is False
+
+
+def test_normalization_preserves_source_metadata(sources):
+
+    result = validate_citations(
+        "Explanation 【S1】.",
+        sources
+    )
+
+    assert result["cited_sources"] == [sources[0]]

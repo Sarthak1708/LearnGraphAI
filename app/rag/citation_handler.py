@@ -5,8 +5,41 @@ CITATION_PATTERN = re.compile(
     r"\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]"
 )
 
+ALTERNATIVE_CITATION_PATTERN = re.compile(
+    r"【\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*】"
+    r"|［\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*］"
+    r"|\[\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*\]"
+)
+
+
+def normalize_citations(answer: str) -> str:
+
+    def replace_citation(match):
+
+        content = next(
+            group
+            for group in match.groups()
+            if group is not None
+        )
+
+        source_ids = re.split(r"[,;]", content)
+
+        source_ids = [
+            source_id.strip()
+            for source_id in source_ids
+        ]
+
+        return "[" + ", ".join(source_ids) + "]"
+
+    return ALTERNATIVE_CITATION_PATTERN.sub(
+        replace_citation,
+        answer
+    )
+
 
 def extract_citation_ids(answer: str) -> list[str]:
+
+    answer = normalize_citations(answer)
 
     matches = CITATION_PATTERN.findall(answer)
 

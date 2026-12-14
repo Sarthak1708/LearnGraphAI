@@ -1,9 +1,12 @@
-
+import logging
 from time import perf_counter
 
 from app.agents.state import AgentState
 from app.retrieval.retrieval_manager import retrieve_documents
 from app.rag.context_builder import build_context
+
+
+logger = logging.getLogger(__name__)
 
 
 def retrieval_node(state: AgentState) -> dict:
@@ -34,8 +37,10 @@ def retrieval_node(state: AgentState) -> dict:
 
         elapsed = perf_counter() - start
 
-        print("\nRETRIEVAL ERROR")
-        print("Error type:", type(e).__name__)
+        logger.error(
+            "Retrieval failed: %s",
+            type(e).__name__
+        )
 
         return {
             "retrieved_chunks": [],
@@ -65,10 +70,13 @@ def retrieval_node(state: AgentState) -> dict:
 
     return {
         "retrieved_chunks": retrieved_chunks,
+
         "context": context,
+
         "sources": sources,
 
         "context_sufficient": False,
+
         "relevance_reason": "",
 
         "status": "pending",

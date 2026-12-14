@@ -1,8 +1,7 @@
-import traceback
+import logging
 from time import perf_counter
 
 from app.agents.state import AgentState
-
 from app.llm.llm_model import get_llm
 
 from app.llm.prompts import (
@@ -11,7 +10,8 @@ from app.llm.prompts import (
 )
 
 from app.rag.citation_handler import (
-    validate_citations
+    validate_citations,
+    normalize_citations
 )
 
 from app.learning.quiz_generator import (
@@ -19,6 +19,9 @@ from app.learning.quiz_generator import (
     extract_question_count,
     InvalidQuizCitationsError
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 INSUFFICIENT_CONTEXT_MESSAGE = (
@@ -36,13 +39,11 @@ def generate_quiz_response(
     try:
 
         # Extract requested number of questions
-
         num_questions = extract_question_count(
             state["question"]
         )
 
         # Generate structured quiz
-
         result = generate_quiz(
             question=state["question"],
             context=state["context"],
@@ -51,7 +52,6 @@ def generate_quiz_response(
         )
 
         # Track performance and token usage
-
         metrics = {
             "generation_time": (
                 state["generation_time"]
@@ -75,7 +75,6 @@ def generate_quiz_response(
         }
 
         # Handle insufficient context
-
         if result["status"] == "insufficient_context":
 
             return {
@@ -83,9 +82,7 @@ def generate_quiz_response(
 
                 "status": "insufficient_context",
 
-                "answer": (
-                    INSUFFICIENT_CONTEXT_MESSAGE
-                ),
+                "answer": INSUFFICIENT_CONTEXT_MESSAGE,
 
                 "quiz": None,
 
@@ -99,7 +96,6 @@ def generate_quiz_response(
             }
 
         # Successful quiz generation
-
         return {
             **metrics,
 
@@ -122,7 +118,6 @@ def generate_quiz_response(
         }
 
     # Handle invalid source references
-
     except InvalidQuizCitationsError:
 
         return {
@@ -150,15 +145,13 @@ def generate_quiz_response(
         }
 
     # Handle quiz generation errors
-
     except Exception as e:
 
-        print("\nQUIZ GENERATION ERROR")
-        print("Error type:", type(e).__name__)
-        print("Error message:", str(e))
+        logger.error(
+            "Quiz generation failed: %s",
+            type(e).__name__
+        )
 
-        print("\nDETAILED TRACEBACK:")
-        traceback.print_exc()
         return {
             "status": "generation_error",
 
@@ -186,7 +179,6 @@ def generate_quiz_response(
 def generation_node(state: AgentState) -> dict:
 
     # Validate available context
-
     if (
         not state["context_sufficient"]
         or not state["context"].strip()
@@ -206,13 +198,11 @@ def generation_node(state: AgentState) -> dict:
         }
 
     # Handle quiz generation separately
-
     if state["intent"] == "quiz":
 
         return generate_quiz_response(state)
 
     # Handle Q&A and notes generation
-
     start = perf_counter()
 
     try:
@@ -220,7 +210,6 @@ def generation_node(state: AgentState) -> dict:
         llm = get_llm()
 
         # Select prompt based on intent
-
         if state["intent"] == "notes":
 
             prompt = NOTES_PROMPT
@@ -232,16 +221,17 @@ def generation_node(state: AgentState) -> dict:
         chain = prompt | llm
 
         # Generate response using retrieved context
-
         response = chain.invoke({
             "context": state["context"],
             "question": state["question"]
         })
 
-        answer = str(response.content).strip()
+        # Normalize citation formatting
+        answer = normalize_citations(
+            str(response.content).strip()
+        )
 
         # Extract token usage
-
         usage = response.usage_metadata or {}
 
         input_tokens = usage.get(
@@ -260,7 +250,6 @@ def generation_node(state: AgentState) -> dict:
         )
 
         # Track performance metrics
-
         metrics = {
             "generation_time": (
                 state["generation_time"]
@@ -284,7 +273,6 @@ def generation_node(state: AgentState) -> dict:
         }
 
         # Handle insufficient information
-
         if (
             not answer
             or answer == "INSUFFICIENT_CONTEXT"
@@ -307,7 +295,6 @@ def generation_node(state: AgentState) -> dict:
             }
 
         # Validate citations
-
         citation_result = validate_citations(
             answer,
             state["sources"]
@@ -336,7 +323,6 @@ def generation_node(state: AgentState) -> dict:
             }
 
         # Successful answer or notes generation
-
         return {
             **metrics,
 
@@ -354,12 +340,12 @@ def generation_node(state: AgentState) -> dict:
         }
 
     # Handle answer generation errors
-
     except Exception as e:
 
-        print("\nANSWER GENERATION ERROR")
-
-        print("Error type:", type(e).__name__)
+        logger.error(
+            "Answer generation failed: %s",
+            type(e).__name__
+        )
 
         return {
             "status": "generation_error",

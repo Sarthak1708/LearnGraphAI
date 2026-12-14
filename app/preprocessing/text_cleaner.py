@@ -123,11 +123,6 @@ def clean_pages(pages: list[dict]) -> list[dict]:
 
     repeated_lines = detect_repeated_lines(pages)
 
-    print("Detected repeated headers/footers:")
-
-    for line in sorted(repeated_lines):
-        print(f"  - {line}")
-
     cleaned_pages = []
 
     for page in pages:

@@ -4,6 +4,9 @@ venv/
 
 # API keys and secrets
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
 
 # Python cache
 __pycache__/

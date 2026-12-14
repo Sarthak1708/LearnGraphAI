@@ -1,4 +1,4 @@
-
+import logging
 from time import perf_counter
 
 from app.retrieval.vector_search import database_vector_search
@@ -13,6 +13,9 @@ from app.rag.citation_handler import validate_citations
 
 from app.llm.llm_model import get_llm
 from app.llm.prompts import RAG_PROMPT
+
+
+logger = logging.getLogger(__name__)
 
 
 def generate_rag_answer(
@@ -187,37 +190,17 @@ def generate_rag_answer(
 
         if debug:
 
-            print("\n" + "=" * 60)
-            print("CITATION VALIDATION FAILED")
-            print("=" * 60)
-
-            print("\nRaw LLM answer:")
-            print(answer)
-
-            print(
-                "\nCited IDs:",
-                citation_result.get("cited_ids", [])
-            )
-
-            print(
-                "Invalid IDs:",
-                citation_result.get("invalid_ids", [])
-            )
-
-            print(
-                "Available source IDs:",
+            logger.warning(
+                "Citation validation failed. "
+                "Cited IDs: %s | "
+                "Invalid IDs: %s | "
+                "Available source IDs: %s",
+                citation_result.get("cited_ids", []),
+                citation_result.get("invalid_ids", []),
                 [
                     source["source_id"]
                     for source in sources
                 ]
-            )
-
-            print(
-                "Finish reason:",
-                llm_response.response_metadata.get(
-                    "finish_reason",
-                    "Unknown"
-                )
             )
 
         response["total_time"] = (

@@ -1,4 +1,4 @@
-
+import logging
 from functools import lru_cache
 
 from pydantic import BaseModel, Field
@@ -7,7 +7,9 @@ from app.agents.state import AgentState, IntentType
 from app.llm.llm_model import get_llm
 from app.llm.prompts import INTENT_PROMPT
 
-import traceback
+
+logger = logging.getLogger(__name__)
+
 
 class IntentResult(BaseModel):
 
@@ -34,7 +36,10 @@ def classify_intent(question: str) -> IntentType:
     question = question.strip()
 
     if not question:
-        raise ValueError("Question cannot be empty.")
+
+        raise ValueError(
+            "Question cannot be empty."
+        )
 
     chain = get_intent_chain()
 
@@ -54,11 +59,11 @@ def intent_node(state: AgentState) -> dict:
         )
 
     except Exception as e:
-        print("\nINTENT CLASSIFICATION ERROR")
-        print("Error type:", type(e).__name__)
-        print("Error message:", str(e))
 
-        traceback.print_exc()
+        logger.error(
+            "Intent classification failed: %s",
+            type(e).__name__
+        )
 
         return {
             "status": "intent_error",

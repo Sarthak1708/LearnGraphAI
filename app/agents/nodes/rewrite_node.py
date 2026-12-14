@@ -1,4 +1,4 @@
-
+import logging
 from functools import lru_cache
 
 from pydantic import BaseModel, Field
@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 from app.agents.state import AgentState
 from app.llm.llm_model import get_llm
 from app.llm.prompts import QUERY_REWRITE_PROMPT
+
+
+logger = logging.getLogger(__name__)
 
 
 class RewriteResult(BaseModel):
@@ -59,6 +62,7 @@ def rewrite_query(
 
 def rewrite_node(state: AgentState) -> dict:
 
+    # Prevent excessive corrective retrieval attempts
     if state["retry_count"] >= state["max_retries"]:
 
         return {
@@ -86,8 +90,10 @@ def rewrite_node(state: AgentState) -> dict:
 
     except Exception as e:
 
-        print("\nQUERY REWRITING ERROR")
-        print("Error type:", type(e).__name__)
+        logger.error(
+            "Query rewriting failed: %s",
+            type(e).__name__
+        )
 
         return {
             "status": "rewrite_error",
